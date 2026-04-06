@@ -1,0 +1,6 @@
+.theos/
+packages/
+.DS_Store
+obscura/
+IOSSecuritySuite/
+*.deb

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<array>
+    <dict>
+        <key>cell</key>
+        <string>PSGroupCell</string>
+        <key>label</key>
+        <string>iSSBypass Settings</string>
+    </dict>
+
+    <dict>
+        <key>cell</key>
+        <string>PSButtonCell</string>
+        <key>label</key>
+        <string>Respring</string>
+        <key>action</key>
+        <string>respring</string>
+    </dict>
+</array>
+</plist>

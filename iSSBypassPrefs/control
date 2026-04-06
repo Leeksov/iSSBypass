@@ -1,0 +1,9 @@
+Package: com.glesquad.issbypassprefs
+Name: iSSBypass (Prefs)
+Depends: preferenceloader, ws.hbang.common
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: Preferences for iSSBypass
+Maintainer: Leeksov
+Author: Markuz
+Section: Bypasses
