@@ -2,6 +2,8 @@
 
 Jailbreak detection bypass for apps using [IOSSecuritySuite](https://github.com/securing/IOSSecuritySuite) (v2.3.0).
 
+Version 1.1.1 adds a dedicated Settings icon and keeps the displayed version in sync with the preference bundle metadata.
+
 ## Features
 
 Bypasses all iSS detection vectors:
