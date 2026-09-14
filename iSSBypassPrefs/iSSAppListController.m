@@ -105,7 +105,8 @@ static NSString *const kPrefsPath = @"/var/mobile/Library/Preferences/com.glesqu
             [specifiers addObject:markuzGH];
 
             // Version
-            [specifiers addObject:[PSSpecifier groupSpecifierWithName:@"iSSBypass v1.0.0"]];
+            NSString *version = [[NSBundle bundleForClass:[self class]] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"Unknown";
+            [specifiers addObject:[PSSpecifier groupSpecifierWithName:[NSString stringWithFormat:@"iSSBypass v%@", version]]];
         } else {
             self.allApps = [self loadApplicationsForType:self.appType];
             self.filteredApps = self.allApps;
