@@ -1,6 +1,6 @@
 // ============================================================================
 //  Misc.mm — realpath / copyfile_state_get / objc_getClass
-//  realpath/copyfile filter JB paths; objc_getClass blocks ShadowRuleset.
+//  realpath/copyfile filter JB paths; objc_getClass blocks iSS class probes.
 // ============================================================================
 
 #import "Misc.h"
@@ -36,11 +36,19 @@ static int hooked_copyfile_state_get(copyfile_state_t state, uint32_t flag, void
     return result;
 }
 
-// Bypasses iSS objc_getClass("ShadowRuleset") check
+// Bypasses IOSSecuritySuite 2.3.0 suspicious Objective-C class checks.
 static Class hooked_objc_getClass(const char *name) {
-    if (strcmp(name, "ShadowRuleset") == 0) {
-        NSLog(@"[iSSBypass] Blocked objc_getClass: ShadowRuleset");
-        return NULL;
+    if (name) {
+        static const char *blocked[] = {
+            "ShadowRuleset", "UnSub", "Choicy", "Liberty", "FlyJB",
+            "ABypass", "VnodeBypass", "HideJB"
+        };
+        for (size_t i = 0; i < sizeof(blocked) / sizeof(blocked[0]); i++) {
+            if (strcmp(name, blocked[i]) == 0) {
+                NSLog(@"[iSSBypass] Blocked objc_getClass: %s", name);
+                return NULL;
+            }
+        }
     }
     return orig_objc_getClass(name);
 }

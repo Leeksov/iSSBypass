@@ -20,7 +20,7 @@
 + (id)_applicationIconImageForBundleIdentifier:(NSString *)bundleIdentifier format:(int)format scale:(double)scale;
 @end
 
-static NSString *const kPrefsPath = @"/var/jb/var/mobile/Library/Preferences/com.glesquad.issbypass.plist";
+static NSString *const kPrefsPath = @"/var/mobile/Library/Preferences/com.glesquad.issbypass.plist";
 
 @implementation iSSAppListController
 

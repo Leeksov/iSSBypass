@@ -43,6 +43,7 @@ static int       (*orig_faccessat)(int, const char *, int, int);
 static struct dirent *(*orig_readdir)(DIR *);
 static int       (*orig_statfs)(const char *, struct statfs *);
 static int       (*orig_statvfs)(const char *, struct statvfs *);
+static int       (*orig_getfsstat)(struct statfs *, int, int);
 static int       (*orig_unlink)(const char *);
 static int       (*orig_unlinkat)(int, const char *, int);
 static int       (*orig_getattrlist)(const char *, struct attrlist *, void *, size_t, unsigned int);
@@ -52,46 +53,72 @@ static ssize_t   (*orig_read)(int, void *, size_t);
 
 static os_unfair_lock open_lock = OS_UNFAIR_LOCK_INIT;
 
+static bool isRestrictedWriteProbe(const char *path, int flags) {
+    if (!path || !(flags & O_CREAT) || path[0] != '/') return false;
+    NSString *nsPath = [NSString stringWithUTF8String:path];
+    NSString *parent = [nsPath stringByDeletingLastPathComponent];
+    return [parent isEqualToString:@"/"] || [parent isEqualToString:@"/root"] ||
+           [parent isEqualToString:@"/private"] || [parent isEqualToString:@"/jb"];
+}
+
 static int hooked_stat(const char *path, struct stat *buf) {
     if (!path) return -1;
     NSString *nsPath = [NSString stringWithUTF8String:path ?: ""];
-    return [Paths::suspicious containsObject:nsPath] ? -1 : orig_stat(path, buf);
+    if ([Paths::suspicious containsObject:nsPath] || Paths::isJailbreak(path)) {
+        errno = ENOENT;
+        return -1;
+    }
+    return orig_stat(path, buf);
 }
 
 static FILE *hooked_fopen(const char *path, const char *mode) {
+    if (!path) { errno = EINVAL; return NULL; }
     NSString *nsPath = [NSString stringWithUTF8String:path];
-    return [Paths::suspicious containsObject:nsPath] ? NULL : orig_fopen(path, mode);
+    if ([Paths::suspicious containsObject:nsPath] || Paths::isJailbreak(path)) {
+        errno = ENOENT;
+        return NULL;
+    }
+    return orig_fopen(path, mode);
 }
 
 static int hooked_access(const char *path, int mode) {
     if (!path) return -1;
     NSString *nsPath = [NSString stringWithUTF8String:path ?: ""];
-    return [Paths::suspicious containsObject:nsPath] ? -1 : orig_access(path, mode);
+    if ([Paths::suspicious containsObject:nsPath] || Paths::isJailbreak(path)) {
+        errno = ENOENT;
+        return -1;
+    }
+    return orig_access(path, mode);
 }
 
 static int hooked_openat(int fd, const char *path, int flags, mode_t mode) {
     if (!path) return -1;
     NSString *nsPath = [NSString stringWithUTF8String:path ?: ""];
-    if ([Paths::suspicious containsObject:nsPath]) { errno = ENOENT; return -1; }
+    if ([Paths::suspicious containsObject:nsPath] || Paths::isJailbreak(path) ||
+        isRestrictedWriteProbe(path, flags)) { errno = ENOENT; return -1; }
     return orig_openat(fd, path, flags, mode);
 }
 
 static int hooked_fstatat(int fd, const char *path, struct stat *buf, int flags) {
     if (!path) return -1;
     NSString *nsPath = [NSString stringWithUTF8String:path ?: ""];
-    return [Paths::suspicious containsObject:nsPath] ? -1 : orig_fstatat(fd, path, buf, flags);
+    if ([Paths::suspicious containsObject:nsPath] || Paths::isJailbreak(path)) {
+        errno = ENOENT;
+        return -1;
+    }
+    return orig_fstatat(fd, path, buf, flags);
 }
 
 static ssize_t hooked_readlink(const char *path, char *buf, size_t size) {
     if (!path) return -1;
     NSString *nsPath = [NSString stringWithUTF8String:path ?: ""];
-    if ([Paths::suspicious containsObject:nsPath]) { errno = ENOENT; return -1; }
+    if ([Paths::suspicious containsObject:nsPath] || Paths::isJailbreak(path)) { errno = ENOENT; return -1; }
     return orig_readlink(path, buf, size);
 }
 
 static int hooked_open(const char *pathname, int flags, ...) {
     os_unfair_lock_lock(&open_lock);
-    if (!pathname || Paths::isJailbreak(pathname)) {
+    if (!pathname || Paths::isJailbreak(pathname) || isRestrictedWriteProbe(pathname, flags)) {
         errno = ENOENT;
         os_unfair_lock_unlock(&open_lock);
         return -1;
@@ -186,7 +213,8 @@ static int hooked_faccessat(int fd, const char *path, int mode, int flags) {
 static struct dirent *hooked_readdir(DIR *dirp) {
     static const char *hidden[] = {
         "libhooker", "ellekit", "substrate", "MobileSubstrate",
-        "TweakInject", "Dopamine", "jb-", ".jb_"
+        "TweakInject", "Dopamine", "jb-", ".jb_", ".jbroot-",
+        "RootHide", "palera1n"
     };
     struct dirent *entry;
     while ((entry = orig_readdir(dirp)) != NULL) {
@@ -209,7 +237,9 @@ static int hooked_statfs(const char *path, struct statfs *buf) {
     if ([Paths::suspicious containsObject:nsPath] || Paths::isJailbreak(path)) {
         errno = ENOENT; return -1;
     }
-    return orig_statfs(path, buf);
+    int result = orig_statfs(path, buf);
+    if (result == 0 && strcmp(path, "/") == 0) buf->f_flags |= MNT_RDONLY;
+    return result;
 }
 
 static int hooked_statvfs(const char *path, struct statvfs *buf) {
@@ -218,7 +248,22 @@ static int hooked_statvfs(const char *path, struct statvfs *buf) {
     if ([Paths::suspicious containsObject:nsPath] || Paths::isJailbreak(path)) {
         errno = ENOENT; return -1;
     }
-    return orig_statvfs(path, buf);
+    int result = orig_statvfs(path, buf);
+    if (result == 0 && strcmp(path, "/") == 0) buf->f_flag |= ST_RDONLY;
+    return result;
+}
+
+static int hooked_getfsstat(struct statfs *buf, int bufsize, int flags) {
+    int result = orig_getfsstat(buf, bufsize, flags);
+    if (result > 0 && buf) {
+        int capacity = bufsize / (int)sizeof(struct statfs);
+        int count = result < capacity ? result : capacity;
+        for (int i = 0; i < count; i++) {
+            if ((buf[i].f_flags & MNT_ROOTFS) || strcmp(buf[i].f_mntonname, "/") == 0)
+                buf[i].f_flags |= MNT_RDONLY;
+        }
+    }
+    return result;
 }
 
 static int hooked_unlink(const char *pathname) {
@@ -302,6 +347,7 @@ void install() {
         {"readdir",         (void *)hooked_readdir,         (void **)&orig_readdir},
         {"statfs",          (void *)hooked_statfs,          (void **)&orig_statfs},
         {"statvfs",         (void *)hooked_statvfs,         (void **)&orig_statvfs},
+        {"getfsstat",       (void *)hooked_getfsstat,       (void **)&orig_getfsstat},
         {"faccessat",       (void *)hooked_faccessat,       (void **)&orig_faccessat},
         {"unlink",          (void *)hooked_unlink,          (void **)&orig_unlink},
         {"unlinkat",        (void *)hooked_unlinkat,        (void **)&orig_unlinkat},

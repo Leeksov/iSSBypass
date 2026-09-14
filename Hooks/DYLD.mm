@@ -20,27 +20,29 @@ static NSArray *suspiciousList() {
     dispatch_once(&onceToken, ^{
         list = @[
             // Substrate / Substitute / Hooking
-            @"systemhook.dylib", @"SubstrateLoader.dylib",
-            @"MobileSubstrate.dylib", @"TweakInject.dylib",
-            @"CydiaSubstrate", @"cynject",
-            @"SubstrateInserter", @"SubstrateBootstrap",
-            @"libhooker", @"Substitute",
-            @"ellekit", @"libkrw", @"libroot",
+            @"systemhook.dylib", @"roothideinit.dylib",
+            @"substrateloader.dylib", @"mobilesubstrate.dylib",
+            @"tweakinject.dylib", @"cydiasubstrate", @"cynject",
+            @"substrateinserter", @"substratebootstrap",
+            @"libhooker", @"substitute", @"libsubstitute.dylib",
+            @"ellekit", @"libellekit.dylib", @"libblackjack.dylib",
+            @"libkrw", @"libroot",
             @"libdopamine-tweak.dylib",
             @"libjailbreak-updater.dylib",
             @"amfid_payload.dylib",
             @"pspawn_payload",
             // SSL bypass tools
-            @"SSLKillSwitch2.dylib", @"SSLKillSwitch.dylib", @"SSLKillSwitch3.dylib",
+            @"sslkillswitch2.dylib", @"sslkillswitch.dylib", @"sslkillswitch3.dylib",
             // Reverse engineering (iSS ReverseEngineeringToolsChecker)
-            @"FridaGadget", @"frida", @"libcycript",
+            @"fridagadget", @"frida", @"libcycript", @"cycript",
             // Tweaks & anti-detection
-            @"Shadow", @"ABypass", @"FlyJB",
-            @"Cephei", @"PreferenceLoader",
-            @"RocketBootstrap", @"WeeLoader",
-            @"CustomWidgetIcons", @"Flex",
-            @"Electra", @"AppSyncUnified-FrontBoard.dylib",
-            @"coc.dylib", @"Dopamine",
+            @"shadow", @"abypass", @"flyjb", @"liberty",
+            @"choicy", @"unsub", @"vnodebypass", @"hidejb", @"/.file",
+            @"cephei", @"preferenceloader",
+            @"rocketbootstrap", @"weeloader",
+            @"customwidgeticons", @"flex",
+            @"electra", @"appsyncunified-frontboard.dylib",
+            @"coc.dylib", @"dopamine",
             @"libjailbreak", @"sandbox", @"basebin",
             @"trustcachectl",
         ];
@@ -50,7 +52,7 @@ static NSArray *suspiciousList() {
 
 bool isSuspicious(const char *name) {
     if (!name) return false;
-    NSString *imageName = [NSString stringWithUTF8String:name];
+    NSString *imageName = [[NSString stringWithUTF8String:name] lowercaseString];
     for (NSString *lib in suspiciousList()) {
         if ([imageName containsString:lib]) return true;
     }

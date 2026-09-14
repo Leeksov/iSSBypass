@@ -1,6 +1,6 @@
-TARGET = iphone:clang:latest:14.0
-THEOS_PACKAGE_SCHEME = rootless
-USE_OBSCURA = 1
+TARGET = iphone:clang:16.5:14.0
+THEOS_PACKAGE_SCHEME ?= rootless
+USE_OBSCURA = 0
 DEBUG = 0
 SDK_PATH = $(THEOS)/sdks/iPhoneOS16.5.sdk/
 SYSROOT = $(SDK_PATH)

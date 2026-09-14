@@ -54,8 +54,8 @@ static int hooked_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, 
         } else if (name[2] == KERN_PROC_PID) {
             struct kinfo_proc *proc = (struct kinfo_proc *)oldp;
             if (proc) {
-                // iSS DebuggerChecker: clear P_TRACED flag
-                proc->kp_proc.p_flag &= ~P_TRACED;
+                // iSS DebuggerChecker and ReverseEngineeringToolsChecker.
+                proc->kp_proc.p_flag &= ~(P_TRACED | P_SELECT);
                 if (shouldHideProcess(proc->kp_proc.p_comm)) {
                     memset(proc, 0, sizeof(struct kinfo_proc));
                     *oldlenp = 0;

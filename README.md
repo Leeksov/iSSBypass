@@ -1,6 +1,6 @@
 # iSSBypass
 
-Jailbreak detection bypass for apps using [IOSSecuritySuite](https://github.com/nicklama/iOSSecuritySuite) (v2.2.0).
+Jailbreak detection bypass for apps using [IOSSecuritySuite](https://github.com/securing/IOSSecuritySuite) (v2.3.0).
 
 ## Features
 
@@ -14,18 +14,28 @@ Bypasses all iSS detection vectors:
 - **Process hiding** — sysctl filtering
 - **Environment masking** — DYLD_*, DOPAMINE, TROLLSTORE variables
 - **Logging suppression** — os_log, asl_log
+- **IOSSecuritySuite 2.3.0** — Dopamine/palera1n URL schemes, RootHide symlinks,
+  modern jailbreak paths and classes, case-insensitive DYLD checks, VPN/proxy checks
 
 ## Requirements
 
 - iOS 14.0+
 - arm64 / arm64e
 - [Theos](https://theos.dev) build system
-- Rootless jailbreak (Dopamine, etc.)
+- Rootful, rootless, or RootHide jailbreak
 
 ## Build
 
 ```bash
 make clean && make package
+```
+
+Build a specific package scheme:
+
+```bash
+make clean THEOS_PACKAGE_SCHEME= && make package THEOS_PACKAGE_SCHEME=          # rootful
+make clean THEOS_PACKAGE_SCHEME=rootless && make package THEOS_PACKAGE_SCHEME=rootless
+make clean THEOS_PACKAGE_SCHEME=roothide && make package THEOS_PACKAGE_SCHEME=roothide
 ```
 
 With [Obscura](https://github.com/) obfuscation:

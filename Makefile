@@ -1,8 +1,8 @@
-TARGET := iphone:clang:latest:14.0
+TARGET := iphone:clang:16.5:14.0
 ARCHS = arm64 arm64e
-# THEOS_PACKAGE_SCHEME = rootless
+THEOS_PACKAGE_SCHEME = rootless
 THEOS_DEVICE_IP = 192.168.1.148
-USE_OBSCURA = 1
+USE_OBSCURA = 0
 DEBUG = 0
 include $(THEOS)/makefiles/common.mk
 
@@ -19,7 +19,7 @@ $(TWEAK_NAME)_FILES = Tweak.mm fishhook.c \
 	Hooks/Logging.mm \
 	Hooks/Misc.mm \
 	Hooks/ObjC.mm
-$(TWEAK_NAME)_FRAMEWORKS = UIKit Foundation
+$(TWEAK_NAME)_FRAMEWORKS = UIKit Foundation CFNetwork
 $(TWEAK_NAME)_CFLAGS = -fobjc-arc -fno-modules -fvisibility=hidden -O1
 ifeq ($(USE_OBSCURA),1)
 $(TWEAK_NAME)_CFLAGS += -fpass-plugin=$(THEOS_PROJECT_DIR)/obscura/lib/libObscura.dylib \

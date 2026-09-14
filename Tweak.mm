@@ -1,6 +1,6 @@
 // ============================================================================
 //  iSSBypass — IOSSecuritySuite Bypass
-//  Bypasses all detection vectors from IOSSecuritySuite v2.2.0
+//  Bypasses all detection vectors from IOSSecuritySuite v2.3.0
 //
 //  Authors:
 //    Leeksov — bypass & UI    (https://t.me/leeksov_coding)

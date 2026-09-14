@@ -7,7 +7,7 @@
 
 namespace Prefs {
 
-static NSString * const kPath = @"/var/jb/var/mobile/Library/Preferences/com.glesquad.issbypass.plist";
+static NSString * const kPath = @"/var/mobile/Library/Preferences/com.glesquad.issbypass.plist";
 
 bool isTweakEnabled() {
     NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:kPath];

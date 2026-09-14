@@ -105,6 +105,58 @@ BOOL isJailbreak(const char *path) {
             @"/var/jb/.jbinit_override",
             @"/var/jb/.ellekit_magic",
 
+            // --- IOSSecuritySuite 2.3.0 additions ---
+            @"/var/Liy",
+            @"/Applications/Dopamine.app",
+            @"/var/mobile/Library/Preferences/com.opa334.Dopamine.plist",
+            @"/Applications/palera1nLoader.app",
+            @"/usr/bin/palera1n-helper",
+            @"/var/mobile/Library/Preferences/com.samiiau.loader.plist",
+            @"/var/mobile/Library/Preferences/com.roothide.pref.plist",
+            @"/usr/lib/frida",
+            @"/usr/lib/ABDYLD.dylib",
+            @"/usr/lib/ABSubLoader.dylib",
+            @"/etc/apt/sources.list.d/electra.list",
+            @"/.bootstrapped_electra",
+            @"/usr/lib/libjailbreak.dylib",
+            @"/jb/lzma",
+            @"/.cydia_no_stash",
+            @"/.installed_unc0ver",
+            @"/jb/offsets.plist",
+            @"/usr/share/jailbreak/injectme.plist",
+            @"/etc/apt/undecimus/undecimus.list",
+            @"/jb/jailbreakd.plist",
+            @"/jb/amfid_payload.dylib",
+            @"/jb/libjailbreak.dylib",
+            @"/var/binpack",
+            @"/Library/MobileSubstrate/CydiaSubstrate.dylib",
+            @"/Library/MobileSubstrate/DynamicLibraries",
+            @"/Library/PreferenceBundles/LibertyPref.bundle",
+            @"/Library/PreferenceBundles/ShadowPreferences.bundle",
+            @"/Library/PreferenceBundles/ABypassPrefs.bundle",
+            @"/Library/PreferenceBundles/FlyJBPrefs.bundle",
+            @"/Library/PreferenceBundles/Cephei.bundle",
+            @"/Library/PreferenceBundles/SubstitutePrefs.bundle",
+            @"/Library/PreferenceBundles/libhbangprefs.bundle",
+            @"/Applications/FlyJB.app",
+            @"/Library/BawAppie/ABypass",
+            @"/usr/libexec/cydia/firmware.sh",
+            @"/var/log/apt",
+            @"/private/var/stash",
+            @"/Applications/Icy.app",
+            @"/Applications/MxTube.app",
+            @"/Applications/RockApp.app",
+            @"/Applications/blackra1n.app",
+            @"/Applications/SBSettings.app",
+            @"/Applications/FakeCarrier.app",
+            @"/Applications/WinterBoard.app",
+            @"/Applications/IntelliScreen.app",
+            @"/private/var/mobile/Library/SBSettings/Themes",
+            @"/usr/libexec/ssh-keysign",
+            @"/usr/libexec/sftp-server",
+            @"/var/lib/undecimus/apt",
+            @"/etc/apt",
+
             // --- Classic jailbreak paths (checked by iSS) ---
             @"/Applications/Cydia.app",
             @"/Applications/TrollStore.app",
@@ -157,6 +209,7 @@ BOOL isJailbreak(const char *path) {
 
     if (!path || path[0] == '\0') return NO;
     NSString *nsPath = [NSString stringWithUTF8String:path];
+    if ([nsPath containsString:@"/var/.jbroot-"] || [nsPath hasPrefix:@".jbroot-"]) return YES;
     for (NSString *jbPath in jbPaths) {
         if ([nsPath containsString:jbPath]) return YES;
     }
