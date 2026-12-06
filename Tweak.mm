@@ -2,9 +2,7 @@
 //  iSSBypass — IOSSecuritySuite Bypass
 //  Hides exactly what IOSSecuritySuite v2.3.0 checks, using iSS's own lists.
 //
-//  Authors:
-//    Leeksov — bypass & UI    (https://t.me/leeksov_coding)
-//    Markuz  — legacy code    (https://t.me/markuz_coding)
+//  Author: Leeksov (https://t.me/leeksov_coding)
 //
 //  Tweak.mm — entry point only.
 //  C hooks are GOT rebinds limited to the app bundle's images (Rebind.mm);

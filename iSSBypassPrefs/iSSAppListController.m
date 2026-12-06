@@ -92,19 +92,6 @@
             [leeksovGH setProperty:NSStringFromSelector(@selector(openLeeksovGitHub)) forKey:@"action"];
             [specifiers addObject:leeksovGH];
 
-            // Credits — Markuz
-            [specifiers addObject:[PSSpecifier groupSpecifierWithName:@"Markuz — Legacy Code"]];
-
-            PSSpecifier *markuzTG = [PSSpecifier preferenceSpecifierNamed:@"Telegram"
-                target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
-            [markuzTG setProperty:NSStringFromSelector(@selector(openMarkuzTelegram)) forKey:@"action"];
-            [specifiers addObject:markuzTG];
-
-            PSSpecifier *markuzGH = [PSSpecifier preferenceSpecifierNamed:@"GitHub"
-                target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
-            [markuzGH setProperty:NSStringFromSelector(@selector(openMarkuzGitHub)) forKey:@"action"];
-            [specifiers addObject:markuzGH];
-
             // Version
             NSString *version = [[NSBundle bundleForClass:[self class]] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"Unknown";
             [specifiers addObject:[PSSpecifier groupSpecifierWithName:[NSString stringWithFormat:@"iSSBypass v%@", version]]];
@@ -137,14 +124,6 @@
 }
 
 #pragma mark - Credits Actions
-
-- (void)openMarkuzTelegram {
-    [[UIApplication sharedApplication] openURL:[NSURL URLWithString:@"https://t.me/markuz_coding"] options:@{} completionHandler:nil];
-}
-
-- (void)openMarkuzGitHub {
-    [[UIApplication sharedApplication] openURL:[NSURL URLWithString:@"https://github.com/markuz777"] options:@{} completionHandler:nil];
-}
 
 - (void)openLeeksovTelegram {
     [[UIApplication sharedApplication] openURL:[NSURL URLWithString:@"https://t.me/leeksov_coding"] options:@{} completionHandler:nil];

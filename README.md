@@ -2,22 +2,29 @@
 
 Jailbreak detection bypass for apps using [IOSSecuritySuite](https://github.com/securing/IOSSecuritySuite) (v2.3.0).
 
-Version 1.1.1 adds a dedicated Settings icon and keeps the displayed version in sync with the preference bundle metadata.
+Version 1.1.2 hides exactly what IOSSecuritySuite checks — every list is copied from iSS's own source — and fixes hooks that silently did not apply on iOS 17.
 
-## Features
+## How it works
 
-Bypasses all iSS detection vectors:
+- **No inline hooks.** C functions are rebound in the GOT with fishhook, and ObjC methods are swizzled. No MSHookFunction, Substrate or ElleKit API is used, so function code in memory is never patched.
+- **App images only.** GOT rebinds are applied only to images inside the app bundle (the main executable and embedded frameworks), where IOSSecuritySuite is linked. System libraries and other tweaks keep the real functions.
+- **iOS 17 GOT writes.** `vm_protect()` on an app's `__DATA_CONST` fails there, and upstream fishhook skipped the slot silently. iSSBypass falls back to copying the page and remapping it.
+- **Sandbox-readable preferences.** Preferences are stored in the jailbreak root (`jbroot()` or `/var/jb`), because sandboxed apps cannot read `/var/mobile/Library/Preferences`.
 
-- **Jailbreak detection** — file existence, URL schemes, fork, writable dirs, symlinks, dyld inspection, ObjC classes
-- **Debugger detection** — P_TRACED flag, parent PID
-- **Reverse engineering tools** — Frida/Cycript port scanning, suspicious libraries
-- **File system checks** — stat, fopen, access, statvfs, statfs
-- **Runtime hook detection** — dladdr masking for injected libraries
-- **Process hiding** — sysctl filtering
-- **Environment masking** — DYLD_*, DOPAMINE, TROLLSTORE variables
-- **Logging suppression** — os_log, asl_log
-- **IOSSecuritySuite 2.3.0** — Dopamine/palera1n URL schemes, RootHide symlinks,
-  modern jailbreak paths and classes, case-insensitive DYLD checks, VPN/proxy checks
+## What is hidden (IOSSecuritySuite 2.3.0)
+
+| iSS check | Hook | List |
+|---|---|---|
+| Suspicious files / files can be opened / RE files | `stat`, `fopen`, `access`, `-fileExistsAtPath:`, `-isReadableFileAtPath:` | iSS paths, exact match |
+| Restricted directories writeable | `statfs`, `statvfs`, `getfsstat` | `/` reported read-only |
+| URL schemes | `-canOpenURL:` | undecimus, sileo, zbra, filza, dopamine, palera1n |
+| Symbolic links | `-destinationOfSymbolicLinkAtPath:error:`, `-contentsOfDirectoryAtPath:error:` | `/var/jb`, iSS symlink paths, `/var/.jbroot-*` |
+| DYLD (jailbreak + RE) | `_dyld_image_count`, `_dyld_get_image_name`, `_dyld_get_image_header`, `_dyld_get_image_vmaddr_slide` | iSS library lists; filtered and re-indexed |
+| Suspicious ObjC classes | `objc_getClass` | ShadowRuleset, UnSub, Choicy, Liberty, FlyJB, ABypass, VnodeBypass, HideJB |
+| Fork | `dlsym("fork")` | returns a fork that fails |
+| Opened ports | `connect` to 127.0.0.1 | 27042, 4444, 22, 44 |
+| Debugger / P_SELECT flag | `sysctl` KERN_PROC_PID | clears `P_TRACED`, `P_SELECT` |
+| Proxy | `CFNetworkCopySystemProxySettings` | removes HTTPProxy, HTTPSProxy, `__SCOPED__` |
 
 ## Requirements
 
@@ -69,7 +76,6 @@ make install THEOS_DEVICE_IP=<device_ip>
 ## Credits
 
 - **Leeksov** — bypass & UI ([Telegram](https://t.me/leeksov_coding) · [GitHub](https://github.com/Leeksov))
-- **Markuz** — legacy code ([Telegram](https://t.me/markuz_coding) · [GitHub](https://github.com/markuz777))
 
 ## License
 
