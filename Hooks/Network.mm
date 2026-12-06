@@ -1,63 +1,56 @@
 // ============================================================================
-//  Network.mm — Blocks iSS port scanning
-//  Ports: 27042 (Frida), 4444 (Needle), 22 (SSH), 44 (checkra1n) + debug ports
+//  Network.mm — iSS ReverseEngineeringToolsChecker.checkOpenedPorts and
+//  ProxyChecker.amIProxied.
 // ============================================================================
 
 #import "Network.h"
+#import "Rebind.h"
 #import <Foundation/Foundation.h>
 #import <CFNetwork/CFNetwork.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <errno.h>
-#import "../fishhook.h"
 
 namespace Network {
 
-static const int kBlockedPorts[] = {22, 44, 4444, 12345, 1337, 27042, 31337, 19999};
-static const size_t kBlockedPortsCount = sizeof(kBlockedPorts) / sizeof(kBlockedPorts[0]);
+// ReverseEngineeringToolsChecker.checkOpenedPorts: Frida, Needle, OpenSSH, checkra1n
+static const int kPorts[] = {27042, 4444, 22, 44};
 
 static int (*orig_connect)(int, const struct sockaddr *, socklen_t);
 static CFDictionaryRef (*orig_CFNetworkCopySystemProxySettings)(void);
 
-static int hooked_connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {
+static int hooked_connect(int fd, const struct sockaddr *addr, socklen_t len) {
     if (addr && addr->sa_family == AF_INET) {
-        int port = ntohs(reinterpret_cast<const struct sockaddr_in *>(addr)->sin_port);
-        for (size_t i = 0; i < kBlockedPortsCount; ++i) {
-            if (port == kBlockedPorts[i]) {
-                NSLog(@"[iSSBypass] Blocked port: %d", port);
-                errno = ECONNREFUSED;
-                return -1;
-            }
+        const struct sockaddr_in *in = (const struct sockaddr_in *)addr;
+        if (in->sin_addr.s_addr == htonl(INADDR_LOOPBACK)) {
+            int port = ntohs(in->sin_port);
+            for (int p : kPorts) if (port == p) { errno = ECONNREFUSED; return -1; }
         }
     }
-    return orig_connect(sockfd, addr, addrlen);
+    return orig_connect(fd, addr, len);
 }
 
-// IOSSecuritySuite 2.3.0 exposes VPN detection through amIProxied(true).
-// Return the normal settings dictionary without proxy or scoped VPN evidence.
+// ProxyChecker: HTTPProxy / HTTPSProxy keys (+ __SCOPED__ for the VPN variant)
 static CFDictionaryRef hooked_CFNetworkCopySystemProxySettings(void) {
     CFDictionaryRef settings = orig_CFNetworkCopySystemProxySettings();
     if (!settings) return NULL;
-
-    CFMutableDictionaryRef sanitized = CFDictionaryCreateMutableCopy(
-        kCFAllocatorDefault, 0, settings);
+    CFMutableDictionaryRef s = CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, settings);
     CFRelease(settings);
-    if (!sanitized) return NULL;
-
-    CFDictionaryRemoveValue(sanitized, CFSTR("HTTPProxy"));
-    CFDictionaryRemoveValue(sanitized, CFSTR("HTTPSProxy"));
-    CFDictionaryRemoveValue(sanitized, CFSTR("__SCOPED__"));
-    return sanitized;
+    if (!s) return NULL;
+    CFDictionaryRemoveValue(s, CFSTR("HTTPProxy"));
+    CFDictionaryRemoveValue(s, CFSTR("HTTPSProxy"));
+    CFDictionaryRemoveValue(s, CFSTR("__SCOPED__"));
+    return s;
 }
 
 void install() {
     struct rebinding rb[] = {
         {"connect", (void *)hooked_connect, (void **)&orig_connect},
         {"CFNetworkCopySystemProxySettings", (void *)hooked_CFNetworkCopySystemProxySettings,
-                                               (void **)&orig_CFNetworkCopySystemProxySettings},
+                                             (void **)&orig_CFNetworkCopySystemProxySettings},
     };
-    rebind_symbols(rb, sizeof(rb) / sizeof(rb[0]));
+    Rebind::app(rb, sizeof(rb) / sizeof(rb[0]));
 }
 
 } // namespace Network

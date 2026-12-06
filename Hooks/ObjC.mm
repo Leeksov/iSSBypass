@@ -1,6 +1,8 @@
 // ============================================================================
 //  ObjC.mm — NSFileManager / UIApplication method swizzles
-//  Covers iSS fileExistsAtPath, restricted-dir write probes, and canOpenURL.
+//  iSS: fileExistsAtPath / isReadableFileAtPath (suspicious files),
+//  canOpenURL (URL schemes), destinationOfSymbolicLinkAtPath and
+//  contentsOfDirectoryAtPath:@"/var" (symbolic links / RootHide jbroot).
 // ============================================================================
 
 #import "ObjC.h"
@@ -13,49 +15,30 @@ namespace ObjC {
 
 static BOOL (*orig_fileExistsAtPath)(NSFileManager *, SEL, NSString *);
 static BOOL (*orig_isReadableFileAtPath)(NSFileManager *, SEL, NSString *);
-static BOOL (*orig_isWritableFileAtPath)(NSFileManager *, SEL, NSString *);
 static BOOL (*orig_canOpenURL)(id, SEL, NSURL *);
 static NSString *(*orig_destinationOfSymbolicLinkAtPath)(NSFileManager *, SEL, NSString *, NSError **);
 static NSArray<NSString *> *(*orig_contentsOfDirectoryAtPath)(NSFileManager *, SEL, NSString *, NSError **);
 
 static BOOL replaced_fileExistsAtPath(NSFileManager *self, SEL _cmd, NSString *path) {
     const char *fsPath = [path fileSystemRepresentation];
-    return ([Paths::suspicious containsObject:path] || Paths::isJailbreak(fsPath))
-        ? NO : orig_fileExistsAtPath(self, _cmd, path);
+    return Paths::isJailbreak(fsPath) ? NO : orig_fileExistsAtPath(self, _cmd, path);
 }
 
 static BOOL replaced_isReadableFileAtPath(NSFileManager *self, SEL _cmd, NSString *path) {
     const char *fsPath = [path fileSystemRepresentation];
-    return ([Paths::suspicious containsObject:path] || Paths::isJailbreak(fsPath))
-        ? NO : orig_isReadableFileAtPath(self, _cmd, path);
+    return Paths::isJailbreak(fsPath) ? NO : orig_isReadableFileAtPath(self, _cmd, path);
 }
 
-// iSS JailbreakChecker tries to write to /, /root/, /private/, /jb/
-static BOOL replaced_isWritableFileAtPath(NSFileManager *self, SEL _cmd, NSString *path) {
-    static NSArray *restricted;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        restricted = @[@"/", @"/root/", @"/private/", @"/jb/", @"/var/jb/",
-                       @"/private/var/jb/", @"/var/jb"];
-    });
-    for (NSString *r in restricted) {
-        if ([path isEqualToString:r] || [path hasPrefix:@"/var/jb"]) return NO;
-    }
-    return orig_isWritableFileAtPath(self, _cmd, path);
-}
-
-// iSS 2.3.0 checks: undecimus, sileo, zbra, filza, dopamine and palera1n.
+// JailbreakChecker.checkURLSchemes: undecimus, sileo, zbra, filza, dopamine, palera1n.
 static BOOL replaced_canOpenURL(id self, SEL _cmd, NSURL *url) {
     static NSSet *blocked;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         blocked = [NSSet setWithObjects:
-            @"cydia", @"sileo", @"zbra", @"filza", @"tipa",
-            @"undecimus", @"activator", @"dopamine", @"palera1n", nil];
+            @"undecimus", @"sileo", @"zbra", @"filza", @"dopamine", @"palera1n", nil];
     });
     NSString *scheme = [[url scheme] lowercaseString];
     if (scheme && [blocked containsObject:scheme]) {
-        NSLog(@"[iSSBypass] Blocked canOpenURL: %@", scheme);
         return NO;
     }
     return orig_canOpenURL(self, _cmd, url);
@@ -73,7 +56,8 @@ static NSString *replaced_destinationOfSymbolicLinkAtPath(NSFileManager *self, S
         ]];
     });
 
-    if (Paths::isJailbreak([path fileSystemRepresentation]) || [issSymlinkPaths containsObject:path]) {
+    // JailbreakChecker.checkSymbolicLinks: /var/jb + its 8 system paths
+    if ([path isEqualToString:@"/var/jb"] || [issSymlinkPaths containsObject:path]) {
         if (error) {
             *error = [NSError errorWithDomain:NSCocoaErrorDomain
                                          code:NSFileNoSuchFileError
@@ -100,12 +84,6 @@ void install() {
     if (m1) {
         orig_fileExistsAtPath = (BOOL(*)(NSFileManager *, SEL, NSString *))method_getImplementation(m1);
         method_setImplementation(m1, (IMP)replaced_fileExistsAtPath);
-    }
-
-    Method m2 = class_getInstanceMethod([NSFileManager class], @selector(isWritableFileAtPath:));
-    if (m2) {
-        orig_isWritableFileAtPath = (BOOL(*)(NSFileManager *, SEL, NSString *))method_getImplementation(m2);
-        method_setImplementation(m2, (IMP)replaced_isWritableFileAtPath);
     }
 
     Method mReadable = class_getInstanceMethod([NSFileManager class], @selector(isReadableFileAtPath:));

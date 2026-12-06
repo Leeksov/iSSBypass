@@ -20,7 +20,8 @@
 + (id)_applicationIconImageForBundleIdentifier:(NSString *)bundleIdentifier format:(int)format scale:(double)scale;
 @end
 
-static NSString *const kPrefsPath = @"/var/mobile/Library/Preferences/com.glesquad.issbypass.plist";
+#import "../iSSPrefsPath.h"
+#define kPrefsPath ISSPrefsPath()
 
 @implementation iSSAppListController
 
@@ -283,7 +284,7 @@ static NSString *const kPrefsPath = @"/var/mobile/Library/Preferences/com.glesqu
 
 - (id)switchValueForSpecifier:(PSSpecifier *)specifier {
     NSString *bundleID = [specifier propertyForKey:@"bundleID"];
-    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:kPrefsPath];
+    NSDictionary *prefs = ISSReadPrefs();
     return @([[prefs[@"enabledApps"] objectForKey:bundleID] boolValue]);
 }
 
@@ -291,7 +292,7 @@ static NSString *const kPrefsPath = @"/var/mobile/Library/Preferences/com.glesqu
     NSString *bundleID = [specifier propertyForKey:@"bundleID"];
     BOOL enabled = [value boolValue];
 
-    NSMutableDictionary *prefs = [NSMutableDictionary dictionaryWithContentsOfFile:kPrefsPath] ?: [NSMutableDictionary dictionary];
+    NSMutableDictionary *prefs = [ISSReadPrefs() mutableCopy] ?: [NSMutableDictionary dictionary];
     NSMutableDictionary *enabledApps = [NSMutableDictionary dictionaryWithDictionary:prefs[@"enabledApps"] ?: @{}];
     enabledApps[bundleID] = @(enabled);
     prefs[@"enabledApps"] = enabledApps;
@@ -301,13 +302,13 @@ static NSString *const kPrefsPath = @"/var/mobile/Library/Preferences/com.glesqu
 #pragma mark - Enable Switch
 
 - (id)getEnableValue:(PSSpecifier *)specifier {
-    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:kPrefsPath];
+    NSDictionary *prefs = ISSReadPrefs();
     return @([prefs[@"iSSBypassActive"] boolValue]);
 }
 
 - (void)setEnableValue:(id)value specifier:(PSSpecifier *)specifier {
     BOOL enabled = [value boolValue];
-    NSMutableDictionary *prefs = [NSMutableDictionary dictionaryWithContentsOfFile:kPrefsPath] ?: [NSMutableDictionary dictionary];
+    NSMutableDictionary *prefs = [ISSReadPrefs() mutableCopy] ?: [NSMutableDictionary dictionary];
     prefs[@"iSSBypassActive"] = @(enabled);
     [prefs writeToFile:kPrefsPath atomically:YES];
 }

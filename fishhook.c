@@ -36,6 +36,59 @@
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
 
+// ---------------------------------------------------------------------------
+//  iSSBypass patch: robust GOT slot write.
+//  On iOS 17 the app executable's __DATA_CONST refuses vm_protect() to RW
+//  (with or without VM_PROT_COPY -> KERN_PROTECTION_FAILURE), so upstream
+//  fishhook silently skipped every slot of the app binary. Fallback: copy
+//  the page to anonymous memory, patch the copy and remap it over the
+//  original. The replacement page is writable-capable, so later slots on
+//  the same page go through the plain RW path. Never use VM_PROT_COPY on the
+//  remapped page (it leaves the page with prot 0 -> crash).
+// ---------------------------------------------------------------------------
+typedef uint64_t fh_vm_addr_t;
+extern kern_return_t mach_vm_allocate(vm_map_t, fh_vm_addr_t *, uint64_t, int);
+extern kern_return_t mach_vm_deallocate(vm_map_t, fh_vm_addr_t, uint64_t);
+extern kern_return_t mach_vm_remap(vm_map_t, fh_vm_addr_t *, uint64_t, fh_vm_addr_t, int, vm_map_t,
+                                   fh_vm_addr_t, boolean_t, vm_prot_t *, vm_prot_t *, vm_inherit_t);
+
+static kern_return_t fh_remap_write(void **slot, void *value) {
+  uint64_t page = vm_page_size;
+  fh_vm_addr_t target = (fh_vm_addr_t)slot & ~(page - 1);
+  fh_vm_addr_t copy = 0;
+  kern_return_t kr = mach_vm_allocate(mach_task_self(), &copy, page, VM_FLAGS_ANYWHERE);
+  if (kr != KERN_SUCCESS) return kr;
+  memcpy((void *)copy, (const void *)target, page);
+  *(void **)(copy + ((fh_vm_addr_t)slot - target)) = value;
+  vm_protect(mach_task_self(), (vm_address_t)copy, page, 0, VM_PROT_READ);
+  vm_prot_t cur = 0, max = 0;
+  fh_vm_addr_t dst = target;
+  kr = mach_vm_remap(mach_task_self(), &dst, page, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE,
+                     mach_task_self(), copy, FALSE, &cur, &max, VM_INHERIT_COPY);
+  mach_vm_deallocate(mach_task_self(), copy, page);
+  if (kr == KERN_SUCCESS && dst != target) kr = KERN_FAILURE;
+  return kr;
+}
+
+static kern_return_t fh_write_slot(void **slot, void *value) {
+  if (*slot == value) return KERN_SUCCESS;
+  vm_address_t addr = (vm_address_t)slot;
+  vm_address_t ra = addr; vm_size_t rs = 0; mach_port_t obj = MACH_PORT_NULL;
+  vm_region_basic_info_data_64_t bi; mach_msg_type_number_t cnt = VM_REGION_BASIC_INFO_COUNT_64;
+  vm_prot_t prev = VM_PROT_READ;
+  if (vm_region_64(mach_task_self(), &ra, &rs, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&bi, &cnt, &obj) == KERN_SUCCESS &&
+      ra <= addr)
+    prev = bi.protection;
+  if (prev & VM_PROT_WRITE) { *slot = value; return KERN_SUCCESS; }
+
+  if (vm_protect(mach_task_self(), addr, sizeof(void *), 0, VM_PROT_READ | VM_PROT_WRITE) == KERN_SUCCESS) {
+    *slot = value;
+    vm_protect(mach_task_self(), addr, sizeof(void *), 0, prev ? prev : VM_PROT_READ);
+    return KERN_SUCCESS;
+  }
+  return fh_remap_write(slot, value);
+}
+
 #ifdef __LP64__
 typedef struct mach_header_64 mach_header_t;
 typedef struct segment_command_64 segment_command_t;
@@ -145,16 +198,8 @@ static void perform_rebinding_with_section(struct rebindings_entry *rebindings,
            *    API on some iOS/Mac reports mismatch vm protection attributes.
            * -- Lianfu Hao Jun 16th, 2021
            **/
-          err = vm_protect (mach_task_self (), (uintptr_t)indirect_symbol_bindings, section->size, 0, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
-          if (err == KERN_SUCCESS) {
-            /**
-             * Once we failed to change the vm protection, we
-             * MUST NOT continue the following write actions!
-             * iOS 15 has corrected the const segments prot.
-             * -- Lionfore Hao Jun 11th, 2021
-             **/
-            indirect_symbol_bindings[i] = cur->rebindings[j].replacement;
-          }
+          err = fh_write_slot(&indirect_symbol_bindings[i], cur->rebindings[j].replacement);
+          (void)err;
           goto symbol_loop;
         }
       }

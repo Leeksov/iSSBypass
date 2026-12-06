@@ -1,13 +1,14 @@
 // ============================================================================
 //  iSSBypass — IOSSecuritySuite Bypass
-//  Bypasses all detection vectors from IOSSecuritySuite v2.3.0
+//  Hides exactly what IOSSecuritySuite v2.3.0 checks, using iSS's own lists.
 //
 //  Authors:
 //    Leeksov — bypass & UI    (https://t.me/leeksov_coding)
 //    Markuz  — legacy code    (https://t.me/markuz_coding)
 //
 //  Tweak.mm — entry point only.
-//  Hook implementations live in Hooks/*.mm grouped by responsibility.
+//  C hooks are GOT rebinds limited to the app bundle's images (Rebind.mm);
+//  ObjC hooks are method swizzles with exact-match lists.
 // ============================================================================
 
 #import <Foundation/Foundation.h>
@@ -18,33 +19,19 @@
 #import "Hooks/Network.h"
 #import "Hooks/File.h"
 #import "Hooks/Process.h"
-#import "Hooks/System.h"
-#import "Hooks/Exec.h"
-#import "Hooks/Logging.h"
 #import "Hooks/Misc.h"
 #import "Hooks/ObjC.h"
 
 __attribute__((constructor)) static void iSSBypassInit() {
     Prefs::ensureFile();
-
-    if (!Prefs::isTweakEnabled()) {
-        NSLog(@"[iSSBypass] Disabled for %@, skipping", [[NSBundle mainBundle] bundleIdentifier]);
-        return;
-    }
-
-    NSLog(@"[iSSBypass] Enabled for %@, initializing hooks...", [[NSBundle mainBundle] bundleIdentifier]);
+    if (!Prefs::isTweakEnabled()) return;
 
     Paths::init();
 
-    DYLD::install();
-    File::install();
-    Process::install();
-    System::install();
-    Network::install();
-    Exec::install();
-    Logging::install();
-    Misc::install();
-    ObjC::install();
-
-    NSLog(@"[iSSBypass] All hooks initialized successfully");
+    DYLD::install();      // checkDYLD (jailbreak + RE)
+    File::install();      // stat / fopen / access / statfs / statvfs / getfsstat
+    Process::install();   // sysctl P_TRACED / P_SELECT
+    Network::install();   // opened ports + proxy
+    Misc::install();      // objc_getClass classes + dlsym("fork")
+    ObjC::install();      // NSFileManager + canOpenURL
 }

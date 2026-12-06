@@ -8,15 +8,13 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = iSSBypass
 $(TWEAK_NAME)_FILES = Tweak.mm fishhook.c \
+	Hooks/Rebind.mm \
 	Hooks/Paths.mm \
 	Hooks/Prefs.mm \
 	Hooks/DYLD.mm \
 	Hooks/Network.mm \
 	Hooks/File.mm \
 	Hooks/Process.mm \
-	Hooks/System.mm \
-	Hooks/Exec.mm \
-	Hooks/Logging.mm \
 	Hooks/Misc.mm \
 	Hooks/ObjC.mm
 $(TWEAK_NAME)_FRAMEWORKS = UIKit Foundation CFNetwork

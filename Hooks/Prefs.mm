@@ -4,13 +4,12 @@
 
 #import "Prefs.h"
 #import <Foundation/Foundation.h>
+#import "../iSSPrefsPath.h"
 
 namespace Prefs {
 
-static NSString * const kPath = @"/var/mobile/Library/Preferences/com.glesquad.issbypass.plist";
-
 bool isTweakEnabled() {
-    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:kPath];
+    NSDictionary *prefs = ISSReadPrefs();
     if (![[prefs objectForKey:@"iSSBypassActive"] boolValue]) return false;
     NSString *currentBundleID = [[NSBundle mainBundle] bundleIdentifier];
     if (!currentBundleID) return false;
@@ -19,13 +18,21 @@ bool isTweakEnabled() {
 }
 
 void ensureFile() {
+    // Only unsandboxed processes can create it; sandboxed ones just fail silently.
+    NSString *path = ISSPrefsPath();
     NSFileManager *fm = [NSFileManager defaultManager];
-    if (![fm fileExistsAtPath:kPath]) {
-        [@{@"iSSBypassActive": @NO, @"enabledApps": @{}} writeToFile:kPath atomically:YES];
+    if ([fm fileExistsAtPath:path]) {
+        // Legacy real-/var/mobile copy is visible to sandboxed apps via stat(): remove it.
+        if (![path isEqualToString:ISS_PREFS_LEGACY]) [fm removeItemAtPath:ISS_PREFS_LEGACY error:nil];
+        return;
+    }
+    NSDictionary *legacy = [NSDictionary dictionaryWithContentsOfFile:ISS_PREFS_LEGACY];
+    NSDictionary *initial = legacy ?: @{@"iSSBypassActive": @NO, @"enabledApps": @{}};
+    if ([initial writeToFile:path atomically:YES]) {
         [fm setAttributes:@{NSFileOwnerAccountName: @"mobile",
                             NSFileGroupOwnerAccountName: @"mobile",
                             NSFilePosixPermissions: @0644}
-             ofItemAtPath:kPath error:nil];
+             ofItemAtPath:path error:nil];
     }
 }
 

@@ -1,99 +1,103 @@
 // ============================================================================
-//  DYLD.mm — Hides suspicious libs from iSS dyld image inspection
+//  DYLD.mm — hides libraries from iSS checkDYLD (Jailbreak + RE checkers).
+//  Lists copied verbatim from IOSSecuritySuite 2.3.0; matching is
+//  case-insensitive substring, exactly like iSS. The image list seen by the
+//  app is filtered and re-indexed, so count/name/header/slide stay consistent.
 // ============================================================================
 
 #import "DYLD.h"
-#import <Foundation/Foundation.h>
-#import "../fishhook.h"
+#import "Rebind.h"
+#include <string.h>
+#include <strings.h>
+#include <stdlib.h>
+#include <os/lock.h>
 
 namespace DYLD {
 
-static const char* (*orig_dyld_get_image_name)(uint32_t);
-static uint32_t (*orig_dyld_image_count)(void);
-static const struct mach_header* (*orig_dyld_get_image_header)(uint32_t);
-static intptr_t (*orig_dyld_get_image_vmaddr_slide)(uint32_t);
+// JailbreakChecker.suspiciousLibrariesLowercase
+// + ReverseEngineeringToolsChecker.checkDYLD (FridaGadget, frida, cynject, libcycript)
+static const char *kLibs[] = {
+    "systemhook.dylib", "roothideinit.dylib", "libellekit.dylib", "libhooker.dylib", "libblackjack.dylib",
+    "substrateloader.dylib", "mobilesubstrate.dylib", "tweakinject.dylib", "cydiasubstrate",
+    "substrateinserter", "substratebootstrap", "libsubstitute.dylib", "substitute",
+    "sslkillswitch2.dylib", "sslkillswitch.dylib",
+    "fridagadget", "frida", "libcycript", "cycript", "cynject",
+    "abypass", "flyjb", "shadow", "liberty", "choicy", "unsub", "vnodebypass", "hidejb", "/.file",
+    "preferenceloader", "rocketbootstrap", "weeloader", "customwidgeticons", "cephei", "electra",
+    "appsyncunified-frontboard.dylib", "libhooker",
+};
 
-// Libraries detected by iSS JailbreakChecker + ReverseEngineeringToolsChecker
-static NSArray *suspiciousList() {
-    static NSArray *list;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        list = @[
-            // Substrate / Substitute / Hooking
-            @"systemhook.dylib", @"roothideinit.dylib",
-            @"substrateloader.dylib", @"mobilesubstrate.dylib",
-            @"tweakinject.dylib", @"cydiasubstrate", @"cynject",
-            @"substrateinserter", @"substratebootstrap",
-            @"libhooker", @"substitute", @"libsubstitute.dylib",
-            @"ellekit", @"libellekit.dylib", @"libblackjack.dylib",
-            @"libkrw", @"libroot",
-            @"libdopamine-tweak.dylib",
-            @"libjailbreak-updater.dylib",
-            @"amfid_payload.dylib",
-            @"pspawn_payload",
-            // SSL bypass tools
-            @"sslkillswitch2.dylib", @"sslkillswitch.dylib", @"sslkillswitch3.dylib",
-            // Reverse engineering (iSS ReverseEngineeringToolsChecker)
-            @"fridagadget", @"frida", @"libcycript", @"cycript",
-            // Tweaks & anti-detection
-            @"shadow", @"abypass", @"flyjb", @"liberty",
-            @"choicy", @"unsub", @"vnodebypass", @"hidejb", @"/.file",
-            @"cephei", @"preferenceloader",
-            @"rocketbootstrap", @"weeloader",
-            @"customwidgeticons", @"flex",
-            @"electra", @"appsyncunified-frontboard.dylib",
-            @"coc.dylib", @"dopamine",
-            @"libjailbreak", @"sandbox", @"basebin",
-            @"trustcachectl",
-        ];
-    });
-    return list;
+static bool containsCI(const char *hay, const char *needle) {
+    size_t n = strlen(needle);
+    for (const char *p = hay; *p; p++) if (strncasecmp(p, needle, n) == 0) return true;
+    return false;
 }
 
 bool isSuspicious(const char *name) {
     if (!name) return false;
-    NSString *imageName = [[NSString stringWithUTF8String:name] lowercaseString];
-    for (NSString *lib in suspiciousList()) {
-        if ([imageName containsString:lib]) return true;
-    }
+    for (size_t i = 0; i < sizeof(kLibs) / sizeof(kLibs[0]); i++)
+        if (containsCI(name, kLibs[i])) return true;
     return false;
 }
 
-static const char *hooked_dyld_get_image_name(uint32_t idx) {
-    static NSString *appPath;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{ appPath = [[NSBundle mainBundle] executablePath]; });
-    if (idx == 0) return [appPath UTF8String];
-    const char *original = orig_dyld_get_image_name(idx);
-    if (isSuspicious(original)) {
-        NSLog(@"[iSSBypass] Blocked dyld image: %s", original);
-        return "/usr/lib/libc++.1.dylib";
-    }
-    return original;
+static uint32_t (*orig_dyld_image_count)(void);
+static const char *(*orig_dyld_get_image_name)(uint32_t);
+static const struct mach_header *(*orig_dyld_get_image_header)(uint32_t);
+static intptr_t (*orig_dyld_get_image_vmaddr_slide)(uint32_t);
+
+static os_unfair_lock gLock = OS_UNFAIR_LOCK_INIT;
+static uint32_t *gMap, gVisible, gRealSeen = UINT32_MAX;   // visible idx -> real idx
+
+static void rebuildLocked() {
+    uint32_t real = orig_dyld_image_count();
+    if (real == gRealSeen) return;
+    uint32_t *map = (uint32_t *)realloc(gMap, sizeof(uint32_t) * (real ? real : 1));
+    if (!map) return;
+    gMap = map;
+    uint32_t v = 0;
+    for (uint32_t i = 0; i < real; i++)
+        if (!isSuspicious(orig_dyld_get_image_name(i))) gMap[v++] = i;
+    gVisible = v;
+    gRealSeen = real;
 }
 
-static uint32_t hooked_dyld_image_count() { return orig_dyld_image_count(); }
+static bool mapIndex(uint32_t idx, uint32_t *out) {
+    os_unfair_lock_lock(&gLock);
+    rebuildLocked();
+    bool ok = idx < gVisible;
+    if (ok) *out = gMap[idx];
+    os_unfair_lock_unlock(&gLock);
+    return ok;
+}
+
+static uint32_t hooked_dyld_image_count(void) {
+    os_unfair_lock_lock(&gLock);
+    rebuildLocked();
+    uint32_t v = gVisible;
+    os_unfair_lock_unlock(&gLock);
+    return v;
+}
+
+static const char *hooked_dyld_get_image_name(uint32_t idx) {
+    uint32_t r; return mapIndex(idx, &r) ? orig_dyld_get_image_name(r) : NULL;
+}
 
 static const struct mach_header *hooked_dyld_get_image_header(uint32_t idx) {
-    return isSuspicious(orig_dyld_get_image_name(idx))
-        ? orig_dyld_get_image_header(0)
-        : orig_dyld_get_image_header(idx);
+    uint32_t r; return mapIndex(idx, &r) ? orig_dyld_get_image_header(r) : NULL;
 }
 
 static intptr_t hooked_dyld_get_image_vmaddr_slide(uint32_t idx) {
-    return isSuspicious(orig_dyld_get_image_name(idx))
-        ? orig_dyld_get_image_vmaddr_slide(0)
-        : orig_dyld_get_image_vmaddr_slide(idx);
+    uint32_t r; return mapIndex(idx, &r) ? orig_dyld_get_image_vmaddr_slide(r) : 0;
 }
 
 void install() {
     struct rebinding rb[] = {
-        {"_dyld_get_image_name",        (void *)hooked_dyld_get_image_name,        (void **)&orig_dyld_get_image_name},
-        {"_dyld_image_count",           (void *)hooked_dyld_image_count,           (void **)&orig_dyld_image_count},
-        {"_dyld_get_image_header",      (void *)hooked_dyld_get_image_header,      (void **)&orig_dyld_get_image_header},
-        {"_dyld_get_image_vmaddr_slide",(void *)hooked_dyld_get_image_vmaddr_slide,(void **)&orig_dyld_get_image_vmaddr_slide},
+        {"_dyld_image_count",            (void *)hooked_dyld_image_count,            (void **)&orig_dyld_image_count},
+        {"_dyld_get_image_name",         (void *)hooked_dyld_get_image_name,         (void **)&orig_dyld_get_image_name},
+        {"_dyld_get_image_header",       (void *)hooked_dyld_get_image_header,       (void **)&orig_dyld_get_image_header},
+        {"_dyld_get_image_vmaddr_slide", (void *)hooked_dyld_get_image_vmaddr_slide, (void **)&orig_dyld_get_image_vmaddr_slide},
     };
-    rebind_symbols(rb, sizeof(rb) / sizeof(rb[0]));
+    Rebind::app(rb, sizeof(rb) / sizeof(rb[0]));
 }
 
 } // namespace DYLD

@@ -1,65 +1,47 @@
 // ============================================================================
-//  Misc.mm — realpath / copyfile_state_get / objc_getClass
-//  realpath/copyfile filter JB paths; objc_getClass blocks iSS class probes.
+//  Misc.mm — iSS JailbreakChecker.checkSuspiciousObjCClasses (objc_getClass)
+//  and checkFork (dlsym(RTLD_DEFAULT, "fork")).
 // ============================================================================
 
 #import "Misc.h"
-#import "Paths.h"
-#import <Foundation/Foundation.h>
-#include <stdlib.h>
-#include <copyfile.h>
-#include <fcntl.h>
-#include <errno.h>
+#import "Rebind.h"
 #include <string.h>
+#include <errno.h>
+#include <dlfcn.h>
+#include <unistd.h>
 #include <objc/runtime.h>
-#include <limits.h>
-#import "../fishhook.h"
 
 namespace Misc {
 
-static char *(*orig_realpath)(const char *, char *);
-static int   (*orig_copyfile_state_get)(copyfile_state_t, uint32_t, void *);
+// checkSuspiciousObjCClasses: "ShadowRuleset" + the bypass-tool list
+static const char *kClasses[] = {
+    "ShadowRuleset", "UnSub", "Choicy", "Liberty", "FlyJB", "ABypass", "VnodeBypass", "HideJB",
+};
+
 static Class (*orig_objc_getClass)(const char *);
+static void *(*orig_dlsym)(void *, const char *);
 
-static char *hooked_realpath(const char *path, char *resolved) {
-    if (Paths::isJailbreak(path)) { errno = ENOENT; return NULL; }
-    return orig_realpath(path, resolved);
-}
-
-static int hooked_copyfile_state_get(copyfile_state_t state, uint32_t flag, void *dst) {
-    int result = orig_copyfile_state_get(state, flag, dst);
-    if (result == 0 && flag == COPYFILE_STATE_SRC_FD) {
-        int fd = *(int *)dst;
-        char path[PATH_MAX];
-        if (fcntl(fd, F_GETPATH, path) != -1 && Paths::isJailbreak(path)) return -1;
-    }
-    return result;
-}
-
-// Bypasses IOSSecuritySuite 2.3.0 suspicious Objective-C class checks.
 static Class hooked_objc_getClass(const char *name) {
-    if (name) {
-        static const char *blocked[] = {
-            "ShadowRuleset", "UnSub", "Choicy", "Liberty", "FlyJB",
-            "ABypass", "VnodeBypass", "HideJB"
-        };
-        for (size_t i = 0; i < sizeof(blocked) / sizeof(blocked[0]); i++) {
-            if (strcmp(name, blocked[i]) == 0) {
-                NSLog(@"[iSSBypass] Blocked objc_getClass: %s", name);
-                return NULL;
-            }
-        }
-    }
+    if (name)
+        for (const char *c : kClasses) if (strcmp(name, c) == 0) return Nil;
     return orig_objc_getClass(name);
+}
+
+// checkFork resolves fork through dlsym; hand back a fork that fails like
+// it does in a stock sandbox.
+static pid_t fake_fork(void) { errno = EPERM; return -1; }
+
+static void *hooked_dlsym(void *handle, const char *symbol) {
+    if (symbol && strcmp(symbol, "fork") == 0) return (void *)fake_fork;
+    return orig_dlsym(handle, symbol);
 }
 
 void install() {
     struct rebinding rb[] = {
-        {"realpath",           (void *)hooked_realpath,           (void **)&orig_realpath},
-        {"copyfile_state_get", (void *)hooked_copyfile_state_get, (void **)&orig_copyfile_state_get},
-        {"objc_getClass",      (void *)hooked_objc_getClass,      (void **)&orig_objc_getClass},
+        {"objc_getClass", (void *)hooked_objc_getClass, (void **)&orig_objc_getClass},
+        {"dlsym",         (void *)hooked_dlsym,         (void **)&orig_dlsym},
     };
-    rebind_symbols(rb, sizeof(rb) / sizeof(rb[0]));
+    Rebind::app(rb, sizeof(rb) / sizeof(rb[0]));
 }
 
 } // namespace Misc
